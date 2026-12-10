@@ -79,6 +79,53 @@ The tenant pattern that sticks: on one engagement the client could produce flawl
 ## What I would attach my name to
 
 Azure gives you a centralized identity plane, which means one good decision protects everything and one bad decision exposes everything. Spend the review where decisions compound: exclusions, app credentials, and the seams to the directory you forgot you owned.
+## The dialectic: the strongest defense, stated honestly
+
+The strongest Entra posture I have reviewed: Conditional Access on every application with device compliance and location constraints, no legacy authentication protocols permitted anywhere, admin accounts in privileged identity management with just-in-time activation and audit trails, workload identities federated with managed identities rather than client secrets, and the app registration inventory reconciled monthly with credential expiry alerts ninety days out. Stated that way, the tenant kill chain has no first rung.
+
+The bypass evolution, each rung earned. Conditional Access dies to the exclusion list, which is why my v3 section called the exclusion list the finding: break-glass accounts, service exceptions, and "temporary" exclusions that became permanent are the routes an attacker walks with your own policy engine's blessing. Legacy auth disablement dies to apps that speak modern protocols badly: half-configured IMAP clients still surface as non-interactive sign-ins under a dozen subtle client names. Managed identities die to the role they carry: credential-less, but if the assignment is Contributor on the subscription, the privilege is the same -- only the theft mechanics changed. App registration hygiene dies to consent: a user-granted consent to a third-party app is a service principal nobody inventoried. The defense genuinely holds where a named team owns tenant-level identity decisions, and fails wherever that ownership is federated to app teams.
+
+## End-to-end trace: one app secret, from leak to persistence
+
+Follow one artifact: a client secret for a multi-tenant app registration, found in a public repo.
+
+1. Discovery. The tester finds `ClientSecret` in a repo's config file, plus the tenant ID in the same file. Transition: a repository becomes an identity artifact.
+2. Authentication. The secret is exchanged at `login.microsoftonline.com/<tenant>/oauth2/v2.0/token` with scope `https://graph.microsoft.com/.default`. Transition: a string becomes a Graph access token.
+3. Recon. With Graph access, the app lists users and service principals its Application permissions allow -- frequently `User.Read.All` or worse. Transition: token becomes a directory map.
+4. Persistence. The app's own credentials can be rotated only by its owner, but if the compromised principal holds `Application.ReadWrite.All` -- the most over-granted permission in real tenants -- it registers a new app and adds a certificate credential with a two-year validity.
+5. Dormancy. The new app is invisible in every dashboard the client reads: no sign-ins for months, no conditional access on application-only flows.
+6. Use. Months later, the certificate authenticates silently and pulls tenant data through the same Graph permissions. Transition: latency becomes breach.
+
+The audit lesson: the secret that leaked was a commodity; the permission that let it self-persist was the finding. Severity belongs to step 4, and step 4 is invisible unless Application permissions are inventoried and change-alerted.
+
+## Actor tiers: the same tenant, three opponents
+
+Script kiddie: password-sprays the tenant with the classic AADSTS error-code oracle and runs Graph enumeration with public tools until throttled. Non-interactive failures and lockout events pile up -- the tier the defaults catch.
+
+Organized intrusion set: enters through a consent phishing flow or a leaked app secret, then moves slowly: reads mail and files under application permissions, which do not generate user-visible sign-ins, and paces Graph calls under throttling thresholds. Defenders see nothing in sign-in logs; the trail lives in the unified audit log's application operations, which most tenants never query.
+
+Advanced actor: targets the hybrid trust -- an ADFS server's token-signing certificate, or the Entra Connect sync account's credentials -- and owns identity itself. Every downstream check passes because the IdP is the check. Defenders see valid sign-ins with valid MFA; detection requires monitoring the infrastructure that mints identity.
+
+## Detection engineering artifact: KQL for over-privileged app creation
+
+The rule keyed on step 4 -- a principal granting itself new directory-wide application permissions:
+
+```
+AuditLogs
+| where OperationName in ("Add delegated permission grant",
+      "Add app role assignment to service principal",
+      "Update application -- Certificates and secrets management")
+| where initiatedBy_app_servicePrincipal initiationType == "app"
+| extend actor = tostring(parse_json(tostring(initiatedBy.user)).userPrincipalName)
+| summarize count() by OperationName, actor
+| where count_ >= 1
+```
+
+False-positive budget: legitimate admins make these changes constantly, but they act as users, not application identities -- the rule keys on app-initiated grants, which in a healthy tenant are nearly zero. The genuine noise is identity governance automation doing its own grants; those are a fixed allowlist of service principal IDs, enumerated once. After allowlisting, expect a handful of events per year, each either a misconfigured automation or the persistence mechanism itself. Deployment cost is parsing the audit log's JSON detail -- which most tenants ingest but never parse.
+
+## What I would hunt next
+
+Three surfaces this topic implies. Consent grants: I would dump every service principal with user-granted consent and hunt the multi-tenant apps nobody in the business can name. The Connect account: the Entra Connect sync account's actual permission footprint, because it is the one account with directory-write by design. And cross-tenant B2B inventory: every guest account with an active session and no owner, where "no owner" is measured by whether any human acknowledges the invitation. The tenant's real attack surface is its identity graph, not its subscriptions; hunt the edges nobody drew.
 
 ---
 
