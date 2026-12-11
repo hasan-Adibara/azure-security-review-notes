@@ -1,0 +1,29 @@
+# Lab: Entra ID app-registration audit
+# Scope: audit exports from YOUR OWN tenant. The POC is read-only and runs
+# offline against its embedded fixtures.
+#
+# Fastest path (no tenant needed):
+#   python3 v5-poc/azure-security-review-notes-poc.py
+#   -> SUMMARY: 4 findings across 2 app registrations; exit 1
+#
+# Live variant (20 min, personal tenant):
+#   az login
+#   az ad app list --all > apps.json
+#   Load the JSON into the POC's APPS list (same shape) and re-run.
+#
+# Conditional Access exclusion diff (second half of the review):
+#   Get-MgIdentityConditionalAccessPolicy -All |
+#     Select-Object DisplayName, State,
+#       @{n='excl';e={$_.Conditions.Users.ExcludeUsers + $_.Conditions.Users.ExcludeGroups}}
+#   Diff every exclusion against the user inventory; break-glass count
+#   other than two (monitored, documented) is drift.
+#
+# The audit is offline by design: proving the point must not require
+# writing anything to the tenant under review.
+services:
+  audit-runner:
+    image: python:3.12-alpine
+    working_dir: /app
+    volumes:
+      - ../v5-poc:/app:ro
+    command: python azure-security-review-notes-poc.py
