@@ -149,3 +149,14 @@ Expected output on the embedded fixtures: HIGH lines for the application-scope `
 ---
 
 **Hasan Adibara** -- Pentest Team Lead (MTN Irancell), Red Team Operations, Web & Network Penetration Testing. PTES / OWASP / MITRE ATT&CK.
+
+## The senior layer
+
+### Where it breaks at scale
+Role-assignment sprawl is the visible finding; the senior surface is *Entra ID as the real control plane* — every Azure RBAC assignment is downstream of an Entra role, a conditional-access gap, or an app registration whose client secret has outlived its project. At scale you audit the identity plane first: the app registrations with `Directory.ReadWrite.All` and no owner, the legacy service principals with passwords, the CA policies with one exception that guts them.
+
+### The advanced variant
+Three lines past RBAC: *managed-identity abuse paths* (which identities can be assumed from which compute, tested from a compromised workload's position — the SSRF-to-IMDS chain has an Azure twin with different metadata headers), *the subscription-as-boundary question* (does one subscription's compromise stay contained — test the management-group inheritance and the delegated Lighthouse edges), and *hybrid trust* (the sync account that writes passwords into on-prem AD is the single most valuable credential in most estates; audit its protection as Tier-0, because it is). The advanced report organizes findings by trust root, not by resource type.
+
+### The hand-off
+The hybrid-identity continuation is `active-directory-attack-paths`; metadata-chain detail is `ssrf-exploitation-chains`; right-sizing pairs with `iam-least-privilege-playbook`; multi-cloud peers are `aws-security-review-notes` and `gcp-security-review-notes`.
