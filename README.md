@@ -20,7 +20,7 @@ Service accounts, break-glass accounts, vendor accounts, and the "reporting tool
 
 For every app registration with credentials, I check three things: which application (not delegated) permissions it holds, who can add credentials to it, and whether federated identity credentials exist. An app with `Directory.ReadWrite.All` or `RoleManagement.ReadWrite.Directory` at application scope is effectively a tenant-admin backdoor, because the client secret never expires through user password policy and works with no Conditional Access evaluation at all -- app-only tokens skip user posture by design. The classic chain I use in greybox tests: compromise a user who is an owner of an app registration, add a new client secret, then exercise the app's existing application permissions. No new role was granted anywhere; the audit trail shows only a credential update on an object the user legitimately owned. The fix is architectural -- credential management for privileged apps behind PIM, plus an alert on `ApplicationManagement` credential updates -- not the removal of one secret. Tenant-wide consent grants deserve the same pass via `Get-MgOauth2PermissionGrant`, because a Graph-wide consent to a forgotten third-party app is standing read access to the tenant's mail and files.
 
-## The operator's decision path
+## Forks in the road
 
 Fork one: read the rules or the exceptions first. The tempting option is reading the rule list because it is the exported artifact every previous audit produced. Wrong turn. Rules without exclusions are marketing; an afternoon on the exclusion diff has consistently produced my highest-severity finding, and starting with rules mostly produces re-confirmations of what the client already believes. Exceptions first, rules second, every time.
 
@@ -80,13 +80,13 @@ The tenant pattern that sticks: on one engagement the client could produce flawl
 
 Azure gives you a centralized identity plane, which means one good decision protects everything and one bad decision exposes everything. Spend the review where decisions compound: exclusions, app credentials, and the seams to the directory you forgot you owned.
 
-## The dialectic: the strongest defense, stated honestly
+## The counterargument: the strongest defense, stated honestly
 
 The strongest Entra posture I have reviewed: Conditional Access on every application with device compliance and location constraints, no legacy authentication protocols permitted anywhere, admin accounts in privileged identity management with just-in-time activation and audit trails, workload identities federated with managed identities rather than client secrets, and the app registration inventory reconciled monthly with credential expiry alerts ninety days out. Stated that way, the tenant kill chain has no first rung.
 
 The bypass evolution, each rung earned. Conditional Access dies to the exclusion list: break-glass accounts, service exceptions, and "temporary" exclusions that became permanent are the routes an attacker walks with your own policy engine's blessing. Legacy auth disablement dies to apps that speak modern protocols badly: half-configured IMAP clients still surface as non-interactive sign-ins under a dozen subtle client names. Managed identities die to the role they carry: credential-less, but if the assignment is Contributor on the subscription, the privilege is the same -- only the theft mechanics changed. App registration hygiene dies to consent: a user-granted consent to a third-party app is a service principal nobody inventoried. The defense genuinely holds where a named team owns tenant-level identity decisions, and fails wherever that ownership is federated to app teams.
 
-## End-to-end trace: one app secret, from leak to persistence
+## The whole path once: one app secret, from leak to persistence
 
 Follow one artifact: a client secret for a multi-tenant app registration, found in a public repo.
 
